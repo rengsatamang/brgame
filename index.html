@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brain Hack: Ultimate 100 Level Edition</title>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        #game-card {
+            background: #1e293b;
+            width: 380px;
+            height: 560px;
+            border-radius: 28px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            border: 2px solid #334155;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        .header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            color: #94a3b8;
+        }
+
+        #level-indicator {
+            background: #38bdf8;
+            padding: 6px 18px;
+            border-radius: 20px;
+            color: #0f172a;
+            font-weight: 800;
+        }
+
+        #question-text {
+            font-size: 1.3rem;
+            font-weight: 800;
+            text-align: center;
+            color: #f1f5f9;
+            margin: 15px 0;
+            line-height: 1.4;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #stage {
+            flex-grow: 1;
+            width: 100%;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            background: #0f172a;
+            border-radius: 16px;
+            border: 2px dashed #475569;
+        }
+
+        /* Elements & Sprites Styling */
+        .draggable {
+            position: absolute;
+            cursor: grab;
+            font-size: 3.5rem;
+            user-select: none;
+            touch-action: none;
+            z-index: 10;
+        }
+        .draggable:active { cursor: grabbing; transform: scale(1.1); }
+
+        .static-item {
+            position: absolute;
+            font-size: 3.5rem;
+            user-select: none;
+        }
+
+        .clickable-choice {
+            background: #334155;
+            color: #f1f5f9;
+            padding: 14px 20px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            border: 2px solid #475569;
+            min-width: 120px;
+            text-align: center;
+            margin: 8px;
+            transition: all 0.1s;
+        }
+        .clickable-choice:active { transform: scale(0.95); background: #475569; }
+
+        /* Custom spill animation for Level 3 variant */
+        @keyframes spillFall {
+            0% { transform: translateY(-20px) scale(0.5); opacity: 0; }
+            100% { transform: translateY(60px) scale(1); opacity: 1; }
+        }
+
+        .spill-item {
+            position: absolute;
+            font-size: 2.2rem;
+            animation: spillFall 0.5s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .controls {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            font-size: 0.95rem;
+        }
+        .hint-btn { background: #eab308; color: #0f172a; }
+        .skip-btn { background: #64748b; color: #f1f5f9; }
+
+        /* Success Overlay Screen Popover */
+        #win-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            border-radius: 26px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            visibility: hidden;
+        }
+        #win-overlay h2 { color: #4ade80; font-size: 2.2rem; margin: 0 0 10px 0; letter-spacing: 2px; }
+        #win-overlay p { color: #94a3b8; margin-bottom: 25px; text-align: center; padding: 0 20px; }
+        #next-btn {
+            background: #4ade80; color: #0f172a; border: none;
+            padding: 14px 40px; font-size: 1.1rem; font-weight: bold;
+            border-radius: 14px; cursor: pointer; box-shadow: 0 10px 15px -3px rgba(74, 222, 128, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-card">
+        <div class="header">
+            <span id="level-indicator">Level 1</span>
+            <span>🧠 Logic Matrix</span>
+        </div>
+
+        <div id="question-text">Loading puzzle...</div>
+
+        <div id="stage"></div>
+
+        <div class="controls">
+            <button class="btn hint-btn" onclick="triggerHint()">💡 Hint</button>
+            <button class="btn skip-btn" onclick="skipLevel()">⏭️ Skip</button>
+        </div>
+
+        <div id="win-overlay">
+            <h2>PASSED!</h2>
+            <p id="win-explanation">Logic verified successfully.</p>
+            <button id="next-btn" onclick="advanceNextLevel()">NEXT PUZZLE</button>
+        </div>
+    </div>
+
+    <script>
+        let currentLevel = 1;
+        const maxLevels = 100;
+        const stage = document.getElementById("stage");
+        const overlay = document.getElementById("win-overlay");
+        
+        let activeHint = "";
+
+        // --- AUTOMATED 100 LEVEL SYSTEM PROCEDURAL GENERATOR ENGINE ---
+        function buildProceduralLevel(lvl) {
+            stage.innerHTML = "";
+            let archetype = lvl % 6; // Dynamically routes levels across the 6 trick archetypes loops
+
+            switch(archetype) {
+                case 1: // ARCHETYPE 1: THE TEXT PROMPT LINK TRICK
+                    activeHint = "Don't press the buttons! Read the prompt text carefully. Maybe a specific word is clickable.";
+                    document.getElementById("question-text").innerHTML = `Click the <span id="trick-word" style="color:#38bdf8; text-decoration:underline; cursor:pointer;">target word</span> inside this prompt sentence layout.`;
+                    
+                    stage.innerHTML = `
+                        <div style="display:flex; flex-direction:column;">
+                            <div class="clickable-choice" onclick="wrong()">BUTTON A</div>
+                            <div class="clickable-choice" onclick="wrong()">BUTTON B</div>
+                        </div>
+                    `;
+                    document.getElementById("trick-word").addEventListener("click", () => {
+                        pass(`Incredible! You bypassed standard inputs and clicked the sentence text directly at Level ${lvl}.`);
+                    });
+                    break;
+
+                case 2: // ARCHETYPE 2: BOUNDING BOX HIT DETECTION
+                    activeHint = "Move the fruit into contact with the monster's mouth framework bounds.";
+                    document.getElementById("question-text").innerText = `Feed the cosmic entity hungry monster.`;
+                    
+                    let initialX = 30 + (lvl * 7) % 120; // Generate safe variable coordinate variations
+                    stage.innerHTML = `
+                        <div id="monster" class="static-item" style="right:40px; bottom:140px; font-size:4.5rem;">👾</div>
+                        <div id="food" class="draggable" style="left:${initialX}px; top:100px;">🍏</div>
+                    `;
+                    
+                    makeDraggable(document.getElementById("food"), () => {
+                        const mBox = document.getElementById("monster").getBoundingClientRect();
+                        const fBox = document.getElementById("food").getBoundingClientRect();
+                        
+                        // Continuous AABB physics matrix intersection verification
+                        if (!(fBox.right < mBox.left || fBox.left > mBox.right || fBox.bottom < mBox.top || fBox.top > mBox.bottom)) {
+                            pass(`Yum! The alien matrix absorbed the fruit asset successfully at level ${lvl}.`);
+                        }
+                    });
+                    break;
+
+                case 3: // ARCHETYPE 3: ORIENTATION FLIP (TAP ROTATION)
+                    activeHint = "The opening faces upward. Tap the container to rotate it until gravity empties it!";
+                    document.getElementById("question-text").innerText = `Empty the contents of the recycling bin container.`;
+                    
+                    stage.innerHTML = `
+                        <div id="bin" style="font-size:5rem; cursor:pointer; transition: transform 0.2s; z-index: 20; position: relative;">🗑️</div>
+                    `;
+                    let currentRotation = 0;
+                    let puzzleActive = true;
+
+                    document.getElementById("bin").addEventListener("click", function() {
+                        if (!puzzleActive) return;
+                        currentRotation += 90;
+                        this.style.transform = `rotate(${currentRotation}deg)`;
+                        
+                        // If bin turns exactly 180 degrees (upside down)
+                        if (currentRotation % 360 === 180) {
+                            puzzleActive = false;
+                            
+                            // Inject custom visual spill assets animation runtime elements
+                            stage.innerHTML += `
+                                <div class="spill-item" style="left: 38%; top: 40px;">🍌</div>
+                                <div class="spill-item" style="left: 50%; top: 35px;">📄</div>
+                            `;
+                            
+                            setTimeout(() => {
+                                pass(`Gravity rules! Turning the container upside down spilled the garbage assets successfully.`);
+                            }, 800);
+                        }
+                    });
+                    break;
+
+                case 4: // ARCHETYPE 4: SIGN-FLIP MATHEMAGIC PATTERNS
+                    let varA = 10 + (lvl % 9);
+                    let varB = 2 + (lvl % 5);
+                    let displaySum = varA + varB;
+                    let trueSecretDiff = varA - varB; // Subversion formula trick matrix: flip '+' to mean '-'
+                    
+                    activeHint = "Don't evaluate this as standard addition. Look at the relationship values. It's a subtraction operation trap!";
+                    document.getElementById("question-text").innerText = `Solve the system sequence: ${varA} + ${varB} = ?`;
+                    
+                    stage.innerHTML = `
+                        <div style="display:grid; grid-template-columns: 1fr 1fr;">
+                            <div class="clickable-choice" onclick="wrong()">${displaySum}</div>
+                            <div class="clickable-choice" onclick="pass('Outstanding logic decrypting! You identified the operator mutation trap.')">${trueSecretDiff}</div>
+                            <div class="clickable-choice" onclick="wrong()">${displaySum + 4}</div>
+                            <div class="clickable-choice" onclick="wrong()">1</div>
+                        </div>
+                    `;
+                    break;
+
+                case 5: // ARCHETYPE 5: FORCE MASS WEIGHT TESTS
+                    activeHint = "The wooden board requires a high mass impact vector to split. Try the heavy tool.";
+                    document.getElementById("question-text").innerText = `Break the thick wooden plank down.`;
+                    
+                    stage.innerHTML = `
+                        <div id="anvil" class="draggable" style="left:60px; top:60px;">🔨</div>
+                        <div id="balloon" class="draggable" style="right:60px; top:60px;">🎈</div>
+                        <div id="plank" class="static-item" style="bottom:70px; width:220px; height:24px; background:#b45309; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:0.75rem; color:#fef08a; border: 2px solid #78350f;">WOOD PLANK</div>
+                    `;
+                    
+                    let processWeightCheck = (targetElement) => {
+                        const eBox = targetElement.getBoundingClientRect();
+                        const pBox = document.getElementById("plank").getBoundingClientRect();
+                        
+                        if (!(eBox.right < pBox.left || eBox.left > pBox.right || eBox.bottom < pBox.top || eBox.top > pBox.bottom)) {
+                            if (targetElement.id === "anvil") {
+                                pass("Boom! The high mass hammer tool delivered enough pressure to break the plank asset.");
+                            } else {
+                                alert("The balloon has zero downforce weight capacity! Use something heavy.");
+                                targetElement.style.transform = "translate3d(0px,0px,0px)"; // Snapback reset
+                            }
+                        }
+                    };
+                    makeDraggable(document.getElementById("anvil"), () => processWeightCheck(document.getElementById("anvil")));
+                    makeDraggable(document.getElementById("balloon"), () => processWeightCheck(document.getElementById("balloon")));
+                    break;
+
+                case 0: // ARCHETYPE 6: OPTICAL ILLUSION LAYER DECONSTRUCTION
+                    activeHint = "The bright sun is emitting too much daylight. Drag it completely out of the viewport card container margins!";
+                    document.getElementById("question-text").innerText = `Make the hidden deep space night stars appear.`;
+                    
+                    stage.innerHTML = `
+                        <div id="stars" class="static-item" style="font-size:1.3rem; color:#fef08a; letter-spacing:4px;">✨ ⭐ ✨ ⭐ ✨</div>
+                        <div id="sun" class="draggable" style="font-size:6rem; background:#fbbf24; border-radius:50%; width:100px; height:100px; display:flex; align-items:center; justify-content:center; box-shadow: 0 0 30px #f59e0b;">☀️</div>
+                    `;
+                    
+                    makeDraggable(document.getElementById("sun"), (vectorX, vectorY) => {
+                        // Check if item coordinates have been dragged past the safe workspace view box margins
+                        if (Math.abs(vectorX) > 170 || Math.abs(vectorY) > 170) {
+                            pass("Perfect occlusion removal! Clearing the primary light source revealed the background coordinates.");
+                        }
+                    });
+                    break;
+            }
+        }
+
+        // --- GAMEPLAY CONFIG MANAGER CODES ---
+        function loadGameIndex() {
+            overlay.style.visibility = "hidden";
+            document.getElementById("level-indicator").innerText = `Level ${currentLevel}`;
+            buildProceduralLevel(currentLevel);
+        }
+
+        function wrong() {
+            alert("Nothing happened! That's what standard logic expects. Break subversion loops!");
+        }
+
+        function triggerHint() {
+            alert(`💡 LEVEL ${currentLevel} ANALYSIS CODES:\n${activeHint}`);
+        }
+
+        function skipLevel() {
+            if(currentLevel < maxLevels) {
+                currentLevel++;
+                loadGameIndex();
+            }
+        }
+
+        function pass(msg) {
+            document.getElementById("win-explanation").innerText = msg;
+            overlay.style.visibility = "visible";
+        }
+
+        function advanceNextLevel() {
+            if (currentLevel < maxLevels) {
+                currentLevel++;
+                loadGameIndex();
+            } else {
+                alert("🏆 EXTRAMUNDANE GENIUS SCALE RECORDED! You completed all 100 structural levels perfectly!");
+                currentLevel = 1;
+                loadGameIndex();
+            }
+        }
+
+        // --- HARDWARE INTERACTION TOUCH/DRAG VECTOR ENGINE ---
+        function makeDraggable(element, onDragCallback) {
+            let active = false;
+            let currentX = 0, currentY = 0, initialX = 0, initialY = 0;
+
+            element.addEventListener("mousedown", dragStart);
+            document.addEventListener("mousemove", drag);
+            document.addEventListener("mouseup", dragEnd);
+            
+            element.addEventListener("touchstart", dragStart, {passive: false});
+            document.addEventListener("touchmove", drag, {passive: false});
+            document.addEventListener("touchend", dragEnd);
+
+            function dragStart(e) {
+                let x = e.type === "touchstart" ? e.touches[0].clientX : e.clientX;
+                let y = e.type === "touchstart" ? e.touches[0].clientY : e.clientY;
+                initialX = x - currentX;
+                initialY = y - currentY;
+                if (e.target === element) active = true;
+            }
+
+            function drag(e) {
+                if (!active) return;
+                e.preventDefault(); // Stop mobile scrolling behaviors during active interactions
+                let x = e.type === "touchmove" ? e.touches[0].clientX : e.clientX;
+                let y = e.type === "touchmove" ? e.touches[0].clientY : e.clientY;
+                currentX = x - initialX;
+                currentY = y - initialY;
+                
+                element.style.transform = `translate3d(${currentX}px, ${currentY}px, 0px)`;
+                if(onDragCallback) onDragCallback(currentX, currentY);
+            }
+
+            function dragEnd() {
+                active = false;
+            }
+        }
+
+        // Ignition Setup Initialization Run
+        loadGameIndex();
+    </script>
+</body>
+</html>
